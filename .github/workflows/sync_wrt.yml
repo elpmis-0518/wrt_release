@@ -1,0 +1,55 @@
+name: Sync WRT
+run-name: Sync - cudy_tr3000_immwrt
+
+on:
+  schedule:
+    - cron: '0 22 * * *' # 06:00 Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Check merge and device configuration without pushing or building
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-wrt-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    env:
+      Dev: cudy_tr3000_immwrt
+    steps:
+      - uses: actions/checkout@v7.0.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge upstream and check TR3000 configuration
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags https://github.com/ZqinKing/wrt_release.git main
+          git merge --no-edit FETCH_HEAD
+          config="wrt_core/deconfig/$Dev.config"
+          grep -Fxq 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cudy_tr3000-v1-256mb=y' "$config"
+          for pkg in openvpn-openssl luci-app-openvpn luci-app-ddns ddns-scripts-cloudflare luci-app-sqm luci-app-adblock luci-app-nikki luci-app-routelink; do
+            grep -Fxq "CONFIG_PACKAGE_$pkg=y" "$config" || { echo "::error::Missing $pkg"; exit 1; }
+          done
+          grep -Fq 'nikkinikki-org/OpenWrt-nikki.git' wrt_core/modules/custom_feed.sh
+          grep -Fq 'tsix2019/RouteLink.git' wrt_core/modules/custom_feed.sh
+          grep -Fq "$Dev" .github/workflows/build_wrt.yml
+
+      - name: Push main and dispatch Build WRT
+        if: github.event_name == 'schedule' || !inputs.check_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push origin HEAD:main
+          gh workflow run build_wrt.yml --ref main -f model="$Dev"

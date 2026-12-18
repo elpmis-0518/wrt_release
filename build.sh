@@ -237,9 +237,18 @@ fi
 BUILD_ROOT="$BUILD_DIR"
 [[ "$BUILD_ROOT" == /* ]] || BUILD_ROOT="$REPO_ROOT/$BUILD_ROOT"
 
-"$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$COMMIT_HASH"
+Dev="$Dev" "$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_ROOT" "$COMMIT_HASH"
 
 apply_config
+if [[ "$Dev" == cudy_tr3000_immwrt ]]; then
+    sed -i "s/option adb_enabled '1'/option adb_enabled '0'/" "$BUILD_ROOT/feeds/packages/net/adblock/files/adblock.conf"
+    mkdir -p "$BUILD_ROOT/files/etc/uci-defaults"
+    cat >"$BUILD_ROOT/files/etc/uci-defaults/zzzz-tr3000-routelink" <<'EOF'
+uci set 'firewall.@defaults[0].flow_offloading_hw=0'
+uci -q set turboacc.config.fastpath_mh_eth_hnat=0
+exit 0
+EOF
+fi
 print_config_fragment_summary
 remove_uhttpd_dependency
 
